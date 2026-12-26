@@ -147,8 +147,63 @@ services:
     depends_on:
       - trino-coordinator
 
+
+  # ---------------- Task 6: Cassandra cluster (3 nodes, 1 data center) ----------------
+  # Started only on request:  docker compose up -d cassandra-1 cassandra-2 cassandra-3
+  # (profile "cassandra" -> a plain "docker compose up -d" does NOT start them, to save memory)
+  cassandra-1:                           # first node = the SEED (the others join through it)
+    image: cassandra:5.0
+    profiles: ["cassandra"]
+    environment: &cassandra-env
+      CASSANDRA_CLUSTER_NAME: pawhome-cluster
+      CASSANDRA_SEEDS: cassandra-1
+      CASSANDRA_DC: dc1                  # one data center called dc1
+      CASSANDRA_RACK: rack1
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+      MAX_HEAP_SIZE: 512M                # small Java heap, so 3 nodes fit on a laptop
+      HEAP_NEWSIZE: 128M
+    ports:
+      - "9042:9042"                      # CQL port (for tools on your laptop)
+    volumes:
+      - cassandra-1-data:/var/lib/cassandra
+      - ./cassandra:/cql:ro              # our CQL scripts: /cql/01_schema.cql ...
+    mem_limit: 1200m
+    healthcheck: &cassandra-health
+      test: ["CMD-SHELL", "cqlsh -e 'DESCRIBE KEYSPACES' > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  cassandra-2:                           # joins only after node 1 is ready (nodes must start one by one)
+    image: cassandra:5.0
+    profiles: ["cassandra"]
+    environment: *cassandra-env
+    volumes:
+      - cassandra-2-data:/var/lib/cassandra
+    mem_limit: 1200m
+    healthcheck: *cassandra-health
+    depends_on:
+      cassandra-1:
+        condition: service_healthy
+
+  cassandra-3:
+    image: cassandra:5.0
+    profiles: ["cassandra"]
+    environment: *cassandra-env
+    volumes:
+      - cassandra-3-data:/var/lib/cassandra
+    mem_limit: 1200m
+    healthcheck: *cassandra-health
+    depends_on:
+      cassandra-2:
+        condition: service_healthy
+
 volumes:
   pgdata:
   silo-data:
   rustfs-data:
   metabase-data:
+  cassandra-1-data:
+  cassandra-2-data:
+  cassandra-3-data:

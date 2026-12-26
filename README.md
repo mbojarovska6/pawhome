@@ -157,3 +157,24 @@ docker compose up -d --build     # builds Trino (+ SQLite driver) and rebuilds J
 |---|---|
 | `10_trino_queries.ipynb` | 1–3: nodes, catalogs, DB + pile queries, old snapshot, partition pruning, federated query + pushdown |
 | `11_metabase_dashboard.ipynb` | 4: Metabase admin, Trino connection, 3 questions + dashboard on `gold` |
+
+## Task 6 – Cassandra (user activity events)
+
+A 3-node Apache Cassandra cluster (one data center `dc1`) stores **user activity in the web app**
+(logins, searches, animal views, favourites, applications). Query-first model: one table per query.
+
+| Query | Table | Partition key | Clustering |
+| --- | --- | --- | --- |
+| Q1 Latest activity of one adopter | `activity_by_user` | `user_id` | `event_time DESC, event_id` |
+| Q2 Activity on one animal on one day | `animal_activity_by_day` | `(animal_id, event_date)` | `event_time DESC, event_id` |
+| Q3 All events of one type on one day | `events_by_type_and_day` | `(event_type, event_date)` | `event_time DESC, event_id` |
+
+```bash
+docker compose up -d cassandra-1 cassandra-2 cassandra-3     # nodes start one after another (2-4 min)
+docker compose exec cassandra-1 nodetool status              # 3 x UN = Up/Normal
+docker compose exec cassandra-1 cqlsh -f /cql/01_schema.cql  # keyspace pawhome_events (RF 2) + 3 tables
+docker compose exec cassandra-1 cqlsh -f /cql/02_data.cql    # 17 events -> 17 / 13 / 17 rows
+docker compose exec cassandra-1 cqlsh -f /cql/03_test.cql    # DESCRIBE, supported + unsupported queries, CONSISTENCY
+docker compose exec cassandra-1 nodetool status pawhome_events
+docker compose exec -it cassandra-1 cqlsh                    # interactive CQL shell
+```
